@@ -174,9 +174,9 @@ export default async function HomePage() {
                     hover:shadow-xl transition-shadow group overflow-hidden"
                   >
                     <div className="h-48 bg-slate-100 overflow-hidden">
-                      {car.image_url ? (
+                      {car.imageUrl ? (
                         <Image
-                          src={car.image_url}
+                          src={car.imageUrl}
                           alt={`${car.brand} ${car.model}`}
                           width={400}
                           height={200}
@@ -205,7 +205,7 @@ export default async function HomePage() {
                       <div className="flex items-center justify-between mt-4">
                         <div>
                           <span className="text-2xl font-bold text-amber-600">
-                            ${car.price_per_day}
+                            ${car.pricePerDay}
                           </span>
                           <span className="text-slate-400 text-sm">/jour</span>
                         </div>

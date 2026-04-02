@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
@@ -19,7 +19,7 @@ type LoginForm = z.infer<typeof schema>;
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login, user } = useAuth();
+  const { login, user, isLoading: authLoading } = useAuth();
   const [showPwd, setShowPwd] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -35,24 +35,37 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await login(data.email, data.password);
-
-      // Redirection selon le rôle
-      const role = user?.role;
-      if (role === "SUPER_ADMIN" || role === "MANAGER") {
-        router.push("/admin");
-      } else {
-        router.push("/dashboard");
-      }
-      toast.success("Bienvenue !");
+      // La redirection se fera dans le useEffect après que user soit chargé
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Identifiants incorrects");
-    } finally {
+      toast.error(err?.response?.data?.message || "Identifiants incorrects");
       setLoading(false);
     }
   };
 
+  // Redirection après connexion réussie
+  useEffect(() => {
+    if (user && !authLoading) {
+      const role = user.role;
+
+      // CLIENT → page client (dashboard avec liste des voitures)
+      if (role === "CLIENT") {
+        router.push("/");
+        toast.success("Bienvenue sur votre espace client !");
+      }
+      // MANAGER ou SUPER_ADMIN → page admin
+      else if (role === "MANAGER" || role === "SUPER_ADMIN") {
+        router.push("/admin");
+        toast.success("Bienvenue dans l'administration !");
+      }
+      // Fallback
+      else {
+        router.push("/");
+      }
+    }
+  }, [user, authLoading, router]);
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center px-4">
+    <div className="min-h-screen bg-linear-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center px-4">
       <motion.div
         initial={{ opacity: 0, y: 24 }}
         animate={{ opacity: 1, y: 0 }}

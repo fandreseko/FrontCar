@@ -12,7 +12,7 @@ import api from "@/lib/api";
 
 const schema = z
   .object({
-    full_name: z.string().min(2, "Nom requis"),
+    fullName: z.string().min(2, "Nom requis"), // Changé de full_name à fullName
     email: z.string().email("Email invalide"),
     phone: z.string().optional(),
     password: z.string().min(6, "Minimum 6 caractères"),
@@ -43,8 +43,9 @@ export default function RegisterPage() {
   const onSubmit = async (data: RegisterForm) => {
     setLoading(true);
     try {
+      // Envoyer avec fullName (camelCase) comme attendu par le backend
       await api.post("/auth/register", {
-        full_name: data.full_name,
+        fullName: data.fullName, // Changé de full_name à fullName
         email: data.email,
         phone: data.phone || null,
         password: data.password,
@@ -54,7 +55,9 @@ export default function RegisterPage() {
       setTimeout(() => router.push("/auth/login"), 2000);
     } catch (err: any) {
       toast.error(
-        err?.response?.data?.detail || "Erreur lors de l'inscription",
+        err?.response?.data?.message ||
+          err?.response?.data?.detail ||
+          "Erreur lors de l'inscription",
       );
     } finally {
       setLoading(false);
@@ -104,7 +107,7 @@ export default function RegisterPage() {
   );
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center px-4 py-10">
+    <div className="min-h-screen bg-linear-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center px-4 py-10">
       <motion.div
         initial={{ opacity: 0, y: 24 }}
         animate={{ opacity: 1, y: 0 }}
@@ -151,9 +154,9 @@ export default function RegisterPage() {
               <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
                 <Field
                   label="Nom complet *"
-                  name="full_name"
+                  name="fullName"
                   placeholder="Jean Dupont"
-                  error={errors.full_name?.message}
+                  error={errors.fullName?.message}
                 />
 
                 <Field

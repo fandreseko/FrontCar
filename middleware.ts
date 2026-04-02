@@ -46,3 +46,15 @@ export function middleware(req: NextRequest) {
 export const config = {
   matcher: ["/admin/:path*", "/dashboard/:path*", "/auth/:path*"],
 };
+
+// import { NextResponse } from "next/server";
+// import type { NextRequest } from "next/server";
+
+// export function middleware(req: NextRequest) {
+//   // Middleware désactivé
+//   return NextResponse.next();
+// }
+
+// export const config = {
+//   matcher: [], // Matcher vide = aucun chemin ne déclenche le middleware
+// };

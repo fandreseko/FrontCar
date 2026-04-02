@@ -36,16 +36,18 @@ export function ChartRevenue({
   data: { date: string; revenue: number; bookings: number }[];
 }) {
   const isMobile = useIsMobile();
-  const [range, setRange] = React.useState("90d");
+  const [range, setRange] = React.useState<string[]>(["90d"]);
 
   React.useEffect(() => {
-    if (isMobile) setRange("30d");
+    if (isMobile) setRange(["30d"]);
   }, [isMobile]);
+
+  const currentRange = range[0] || "90d";
 
   const filtered = data.filter((item) => {
     const d = new Date(item.date);
     const ref = new Date();
-    const days = range === "7d" ? 7 : range === "30d" ? 30 : 90;
+    const days = currentRange === "7d" ? 7 : currentRange === "30d" ? 30 : 90;
     const from = new Date(ref);
     from.setDate(from.getDate() - days);
     return d >= from;
@@ -63,7 +65,6 @@ export function ChartRevenue({
         </CardDescription>
         <CardAction>
           <ToggleGroup
-            type="single"
             value={range}
             onValueChange={setRange}
             variant="outline"
@@ -73,7 +74,10 @@ export function ChartRevenue({
             <ToggleGroupItem value="30d">30 jours</ToggleGroupItem>
             <ToggleGroupItem value="7d">7 jours</ToggleGroupItem>
           </ToggleGroup>
-          <Select value={range} onValueChange={setRange}>
+          <Select
+            value={currentRange}
+            onValueChange={(value) => setRange(value ? [value] : ["90d"])}
+          >
             <SelectTrigger className="flex w-36 @[767px]/card:hidden" size="sm">
               <SelectValue placeholder="3 mois" />
             </SelectTrigger>
@@ -94,7 +98,7 @@ export function ChartRevenue({
       <CardContent className="px-2 pt-4 sm:px-6 sm:pt-6">
         <ChartContainer
           config={chartConfig}
-          className="aspect-auto h-[250px] w-full"
+          className="aspect-auto h-62.5 w-full"
         >
           <AreaChart data={filtered}>
             <defs>

@@ -58,15 +58,15 @@ export default function Footer() {
           <h4 className="text-white font-medium mb-4 text-sm">Contact</h4>
           <ul className="space-y-3 text-sm">
             <li className="flex items-center gap-2">
-              <Phone className="h-4 w-4 text-amber-400 flex-shrink-0" />
+              <Phone className="h-4 w-4 text-amber-400 shrink-0" />
               +261 34 00 000 00
             </li>
             <li className="flex items-center gap-2">
-              <Mail className="h-4 w-4 text-amber-400 flex-shrink-0" />
+              <Mail className="h-4 w-4 text-amber-400 shrink-0" />
               info@driveeasy.com
             </li>
             <li className="flex items-center gap-2">
-              <MapPin className="h-4 w-4 text-amber-400 flex-shrink-0" />
+              <MapPin className="h-4 w-4 text-amber-400 shrink-0" />
               Antananarivo, Madagascar
             </li>
           </ul>

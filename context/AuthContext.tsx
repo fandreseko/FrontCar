@@ -9,7 +9,17 @@ import {
 import Cookies from "js-cookie";
 import { jwtDecode } from "jwt-decode";
 import api from "@/lib/api";
-import { User } from "@/types";
+
+interface User {
+  id: number;
+  full_name: string;
+  email: string;
+  phone?: string;
+  role: "CLIENT" | "MANAGER" | "SUPER_ADMIN";
+  is_active: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
 
 interface AuthContextType {
   user: User | null;
@@ -20,7 +30,7 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
-export function AuthProvider({ children }: { children: ReactNode }) {
+export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -29,8 +39,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (token) {
       api
         .get("/users/me")
-        .then((res) => setUser(res.data))
-        .catch(() => logout())
+        .then((res) => {
+          console.log("User data:", res.data);
+          setUser(res.data);
+        })
+        .catch((err) => {
+          console.error("Error fetching user:", err);
+          logout();
+        })
         .finally(() => setIsLoading(false));
     } else {
       setIsLoading(false);
@@ -38,11 +54,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = async (email: string, password: string) => {
-    const { data } = await api.post("/auth/login", { email, password });
-    Cookies.set("access_token", data.access_token, { expires: 1 });
-    Cookies.set("refresh_token", data.refresh_token, { expires: 7 });
-    const me = await api.get("/users/me");
-    setUser(me.data);
+    try {
+      const { data } = await api.post("/auth/login", { email, password });
+      console.log("Login response:", data); // Pour déboguer
+
+      // Important: Votre backend retourne accessToken (camelCase)
+      const accessToken = data.accessToken;
+      const refreshToken = data.refreshToken;
+
+      if (!accessToken) {
+        throw new Error("No access token received");
+      }
+
+      // Stocker les tokens
+      Cookies.set("access_token", accessToken, { expires: 1 });
+      if (refreshToken) {
+        Cookies.set("refresh_token", refreshToken, { expires: 7 });
+      }
+
+      // Récupérer l'utilisateur
+      const me = await api.get("/users/me");
+      setUser(me.data);
+    } catch (error) {
+      console.error("Login error:", error);
+      throw error;
+    }
   };
 
   const logout = () => {

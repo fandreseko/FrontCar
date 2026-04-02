@@ -24,10 +24,11 @@ api.interceptors.response.use(
         const refresh = Cookies.get("refresh_token");
         const { data } = await axios.post(
           `${process.env.NEXT_PUBLIC_API_URL}/auth/refresh`,
-          { token: refresh },
+          { refresh_token: refresh }, // Vérifiez le nom attendu par votre backend
         );
-        Cookies.set("access_token", data.access_token);
-        original.headers.Authorization = `Bearer ${data.access_token}`;
+        // Important: Utilisez le bon nom de champ
+        Cookies.set("access_token", data.accessToken || data.access_token);
+        original.headers.Authorization = `Bearer ${data.accessToken || data.access_token}`;
         return api(original);
       } catch {
         Cookies.remove("access_token");
