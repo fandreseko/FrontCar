@@ -1,3 +1,4 @@
+// app/about/page.tsx
 "use client";
 
 import { motion } from "framer-motion";
@@ -70,7 +71,7 @@ export default function AboutPage() {
               viewport={{ once: true }}
               className="flex gap-5 p-6 bg-card border border-border rounded-2xl"
             >
-              <div className="w-12 h-12 rounded-xl bg-amber-50 flex items-center justify-center flex-shrink-0">
+              <div className="w-12 h-12 rounded-xl bg-amber-50 flex items-center justify-center shrink-0">
                 <item.icon className="h-6 w-6 text-amber-600" />
               </div>
               <div>

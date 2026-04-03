@@ -26,7 +26,6 @@ export type CarType =
   | "Electric";
 
 export type TransmissionType = "Automatic" | "Manual";
-
 export type FuelType = "Gasoline" | "Diesel" | "Electric" | "Hybrid";
 
 export interface Car {
@@ -37,8 +36,6 @@ export interface Car {
   pricePerDay: number;
   status: CarStatus;
   isActive: boolean;
-
-  // Champs optionnels
   type?: CarType;
   transmission?: TransmissionType;
   fuelType?: FuelType;
@@ -46,8 +43,6 @@ export interface Car {
   imageUrl?: string;
   description?: string;
   features?: string;
-
-  // Timestamps
   createdAt?: string;
   updatedAt?: string;
 }
@@ -113,19 +108,52 @@ export interface Booking {
   created_at: string;
 }
 
+// ==================== BOOKING REQUESTS ====================
+export interface BookingCreateRequest {
+  carId: number;
+  dateDebut: string;
+  dateFin: string;
+  note?: string;
+}
+
+export interface BookingUpdateStatusRequest {
+  status: BookingStatus;
+}
+
 // ==================== PAYMENT ====================
-export type PaymentMethod = "CASH" | "CARD" | "MOBILE_MONEY";
+
+// ── CORRECTION : CARD → BANK ──────────────────────────────
+export type PaymentMethod = "CASH" | "BANK" | "MOBILE_MONEY";
 export type PaymentStatus = "PENDING" | "COMPLETED" | "FAILED" | "REFUNDED";
 
 export interface Payment {
   id: number;
-  booking_id: number;
-  client_id: number;
+  bookingId: number;
+  clientId: number;
   amount: number;
   method: PaymentMethod;
   status: PaymentStatus;
-  transaction_id?: string;
-  created_at: string;
+  transactionId: string | null;
+
+  // ── NOUVEAUX CHAMPS ───────────────────────────────────────
+  paymentReference: string | null;
+  adminNote: string | null;
+
+  createdAt: string;
+}
+
+// ── CORRECTION : ajout paymentReference ──────────────────
+export interface PaymentCreateRequest {
+  bookingId: number;
+  method: PaymentMethod;
+  paymentReference?: string; // obligatoire si BANK ou MOBILE_MONEY
+}
+
+// ── CORRECTION : ajout adminNote ─────────────────────────
+export interface PaymentUpdateStatusRequest {
+  status: PaymentStatus;
+  transactionId?: string;
+  adminNote?: string;
 }
 
 // ==================== API RESPONSES ====================
@@ -171,44 +199,4 @@ export interface PaginatedResponse<T> {
   page: number;
   limit: number;
   totalPages: number;
-}
-// Ajoutez à la fin du fichier
-export interface BookingCreateRequest {
-  carId: number;
-  dateDebut: string;
-  dateFin: string;
-  note?: string;
-}
-
-export interface BookingUpdateStatusRequest {
-  status: BookingStatus;
-}
-// types/booking.ts
-export interface BookingRequest {
-  carId: number;
-  startDate: string; // ISO date
-  endDate: string;
-  totalPrice: number;
-}
-
-export interface BookingResponse {
-  id: number;
-  carId: number;
-  userId: number;
-  startDate: string;
-  endDate: string;
-  totalPrice: number;
-  status: "PENDING" | "CONFIRMED" | "CANCELLED" | "COMPLETED";
-  createdAt: string;
-  car?: {
-    brand: string;
-    model: string;
-    image_url?: string;
-  };
-}
-
-export interface AvailabilityRequest {
-  carId: number;
-  startDate: string;
-  endDate: string;
 }

@@ -1,3 +1,4 @@
+// app/admin/layout.tsx
 import { AppSidebar } from "@/components/admin/app-sidebar";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { SiteHeader } from "@/components/admin/site-header";

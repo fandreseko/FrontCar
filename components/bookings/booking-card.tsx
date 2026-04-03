@@ -1,3 +1,5 @@
+// components/bookings/booking-card.tsx
+
 "use client";
 
 import {

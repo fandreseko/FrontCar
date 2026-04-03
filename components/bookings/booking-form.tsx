@@ -1,16 +1,18 @@
+// components/bookings/booking-form.tsx
 "use client";
 
 import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { CalendarIcon, Car } from "lucide-react";
+import { CalendarIcon, Car, ChevronLeft, Info } from "lucide-react";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   Select,
   SelectContent,
@@ -32,12 +34,20 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
+import {
+  Smartphone,
+  Landmark,
+  DollarSign,
+  Loader2,
+  CheckCircle,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import api from "@/lib/api";
-import { Car as CarType } from "@/types";
+import { PaymentMethod, Car as CarType } from "@/types";
+import { paymentApi } from "@/lib/payment-api";
 
-// Correction 1: Schema Zod sans required_error
+// ── Schema réservation ─────────────────────────────────────
 const bookingSchema = z
   .object({
     carId: z.number().min(1, "Veuillez sélectionner une voiture"),
@@ -49,23 +59,12 @@ const bookingSchema = z
     }),
     note: z.string().optional(),
   })
-  .refine(
-    (data) => data.dateDebut !== undefined && data.dateFin !== undefined,
-    {
-      message: "Veuillez sélectionner les dates",
-      path: ["dateDebut"],
-    },
-  )
-  .refine(
-    (data) => data.dateFin && data.dateDebut && data.dateFin > data.dateDebut,
-    {
-      message: "La date de fin doit être après la date de début",
-      path: ["dateFin"],
-    },
-  )
+  .refine((data) => data.dateFin > data.dateDebut, {
+    message: "La date de fin doit être après la date de début",
+    path: ["dateFin"],
+  })
   .refine(
     (data) => {
-      if (!data.dateDebut) return false;
       const today = new Date();
       today.setHours(0, 0, 0, 0);
       return data.dateDebut >= today;
@@ -77,6 +76,41 @@ const bookingSchema = z
   );
 
 type BookingFormData = z.infer<typeof bookingSchema>;
+
+// ── Méthodes de paiement ──────────────────────────────────
+const PAYMENT_METHODS: {
+  value: PaymentMethod;
+  label: string;
+  icon: React.ReactNode;
+  needsReference: boolean;
+  hint: string;
+  placeholder: string;
+}[] = [
+  {
+    value: "MOBILE_MONEY",
+    label: "Mobile Money",
+    icon: <Smartphone className="h-6 w-6" />,
+    needsReference: true,
+    hint: "Effectuez le virement Mobile Money puis entrez la référence reçue par SMS.",
+    placeholder: "Ex: TXN-20240101-XXXXXX",
+  },
+  {
+    value: "BANK",
+    label: "Virement bancaire",
+    icon: <Landmark className="h-6 w-6" />,
+    needsReference: true,
+    hint: "Effectuez le virement bancaire puis entrez la référence de votre reçu.",
+    placeholder: "Ex: REF-BANQUE-XXXXXXXX",
+  },
+  {
+    value: "CASH",
+    label: "Espèces",
+    icon: <DollarSign className="h-6 w-6" />,
+    needsReference: false,
+    hint: "Vous paierez directement en agence. Un agent vous contactera.",
+    placeholder: "",
+  },
+];
 
 interface BookingFormProps {
   onSuccess?: () => void;
@@ -92,22 +126,29 @@ export function BookingForm({
   const [cars, setCars] = useState<CarType[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadingCars, setLoadingCars] = useState(true);
-  const [totalPrice, setTotalPrice] = useState<number | null>(null);
+  const [totalPrice, setTotalPrice] = useState(0);
+  const [selectedCar, setSelectedCar] = useState<CarType | null>(null);
+  const [submitted, setSubmitted] = useState(false);
+
+  // ── Étape : booking ou payment ────────────────────────────
+  const [step, setStep] = useState<"booking" | "payment">("booking");
+  const [createdBooking, setCreatedBooking] = useState<any>(null);
+
+  // ── Paiement state ────────────────────────────────────────
+  const [paymentMethod, setPaymentMethod] =
+    useState<PaymentMethod>("MOBILE_MONEY");
+  const [paymentReference, setPaymentReference] = useState("");
 
   const {
     register,
     handleSubmit,
     setValue,
     watch,
-    formState: { errors },
     reset,
+    formState: { errors },
   } = useForm<BookingFormData>({
     resolver: zodResolver(bookingSchema),
-    defaultValues: {
-      carId: preselectedCarId,
-      dateDebut: undefined,
-      dateFin: undefined,
-    },
+    defaultValues: { carId: preselectedCarId },
   });
 
   const selectedCarId = watch("carId");
@@ -119,10 +160,20 @@ export function BookingForm({
   }, []);
 
   useEffect(() => {
-    if (selectedCarId && dateDebut && dateFin) {
-      calculateTotalPrice();
+    if (selectedCarId && cars.length > 0) {
+      const car = cars.find((c) => c.id === selectedCarId);
+      setSelectedCar(car || null);
     }
-  }, [selectedCarId, dateDebut, dateFin]);
+  }, [selectedCarId, cars]);
+
+  useEffect(() => {
+    if (selectedCar && dateDebut && dateFin) {
+      const days = Math.ceil(
+        (dateFin.getTime() - dateDebut.getTime()) / (1000 * 60 * 60 * 24),
+      );
+      setTotalPrice(selectedCar.pricePerDay * days);
+    }
+  }, [selectedCar, dateDebut, dateFin]);
 
   const fetchCars = async () => {
     try {
@@ -132,47 +183,34 @@ export function BookingForm({
       );
       setCars(availableCars);
     } catch (error) {
-      console.error("Erreur:", error);
       toast.error("Erreur lors du chargement des voitures");
     } finally {
       setLoadingCars(false);
     }
   };
 
-  const calculateTotalPrice = async () => {
-    if (!selectedCarId || !dateDebut || !dateFin) return;
+  const days =
+    dateDebut && dateFin
+      ? Math.ceil(
+          (dateFin.getTime() - dateDebut.getTime()) / (1000 * 60 * 60 * 24),
+        )
+      : 0;
 
-    const car = cars.find((c) => c.id === selectedCarId);
-    if (!car) return;
-
-    const days = Math.ceil(
-      (dateFin.getTime() - dateDebut.getTime()) / (1000 * 60 * 60 * 24),
-    );
-    const total = car.pricePerDay * days;
-    setTotalPrice(total);
-  };
-
-  const onSubmit = async (data: BookingFormData) => {
-    // Correction 2: Vérification que les dates existent
-    if (!data.dateDebut || !data.dateFin) {
-      toast.error("Veuillez sélectionner les dates");
-      return;
-    }
-
+  // ── ÉTAPE 1 : Créer la réservation ────────────────────────
+  const onCreateBooking = async (data: BookingFormData) => {
     setLoading(true);
     try {
-      await api.post("/bookings", {
+      const response = await api.post("/bookings", {
         carId: data.carId,
         dateDebut: format(data.dateDebut, "yyyy-MM-dd"),
         dateFin: format(data.dateFin, "yyyy-MM-dd"),
         note: data.note,
       });
-      toast.success("Réservation effectuée avec succès !");
-      reset();
-      setTotalPrice(null);
-      onSuccess?.();
+
+      setCreatedBooking(response.data);
+      toast.success("Réservation créée ! Procédez au paiement.");
+      setStep("payment");
     } catch (error: any) {
-      console.error("Erreur:", error);
       toast.error(
         error?.response?.data?.message || "Erreur lors de la réservation",
       );
@@ -181,29 +219,257 @@ export function BookingForm({
     }
   };
 
-  const selectedCar = cars.find((c) => c.id === selectedCarId);
+  // ── ÉTAPE 2 : Soumettre le paiement ───────────────────────
+  // ⚠️ On ne confirme PLUS le booking ici
+  // C'est l'admin qui valide le paiement → booking auto-confirmé côté backend
+  const onSubmitPayment = async () => {
+    if (!createdBooking) return;
 
-  // Correction 3: Calcul des jours de manière sécurisée
-  const calculateDays = () => {
-    if (!dateDebut || !dateFin) return 0;
-    return Math.ceil(
-      (dateFin.getTime() - dateDebut.getTime()) / (1000 * 60 * 60 * 24),
-    );
+    const selectedMethodConfig = PAYMENT_METHODS.find(
+      (m) => m.value === paymentMethod,
+    )!;
+
+    // Vérifier la référence si nécessaire
+    if (selectedMethodConfig.needsReference && !paymentReference.trim()) {
+      toast.error("Référence de paiement requise", {
+        description: `Entrez la référence reçue pour votre ${selectedMethodConfig.label}`,
+      });
+      return;
+    }
+
+    setLoading(true);
+    try {
+      await paymentApi.createPayment({
+        bookingId: createdBooking.id,
+        method: paymentMethod,
+        paymentReference: paymentReference.trim() || undefined,
+      });
+
+      setSubmitted(true);
+      toast.success("Paiement soumis !", {
+        description:
+          "L'admin va vérifier votre référence. Vous recevrez un email de confirmation.",
+      });
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || "Erreur lors du paiement");
+    } finally {
+      setLoading(false);
+    }
   };
 
+  // ── Écran final après soumission ──────────────────────────
+  if (submitted) {
+    return (
+      <Card className="w-full max-w-2xl mx-auto">
+        <CardContent className="pt-10 pb-8 flex flex-col items-center gap-5 text-center">
+          <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center">
+            <CheckCircle className="h-8 w-8 text-green-600" />
+          </div>
+          <div>
+            <h3 className="text-xl font-semibold">Demande envoyée !</h3>
+            <p className="text-sm text-muted-foreground mt-2 max-w-sm">
+              Votre réservation et votre référence de paiement ont été soumises.
+              L'admin va vérifier et vous recevrez un email de confirmation.
+            </p>
+          </div>
+          <div className="bg-amber-50 w-full p-4 rounded-lg text-sm text-amber-700 text-left space-y-1">
+            <p className="font-medium">Récapitulatif</p>
+            <p>
+              Voiture : {selectedCar?.brand} {selectedCar?.model}
+            </p>
+            <p>
+              Période : {dateDebut && format(dateDebut, "dd/MM/yyyy")} →{" "}
+              {dateFin && format(dateFin, "dd/MM/yyyy")}
+            </p>
+            <p>Montant : {totalPrice.toLocaleString()} Ar</p>
+            <p>
+              Mode de paiement :{" "}
+              {PAYMENT_METHODS.find((m) => m.value === paymentMethod)?.label}
+            </p>
+          </div>
+          <Button
+            onClick={() => {
+              reset();
+              setStep("booking");
+              setCreatedBooking(null);
+              setPaymentReference("");
+              setSubmitted(false);
+              setTotalPrice(0);
+              onSuccess?.();
+            }}
+            className="w-full bg-amber-500 hover:bg-amber-600"
+          >
+            Retour à mes réservations
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  // ── ÉTAPE 2 : Formulaire paiement ─────────────────────────
+  if (step === "payment" && createdBooking) {
+    const selectedMethodConfig = PAYMENT_METHODS.find(
+      (m) => m.value === paymentMethod,
+    )!;
+
+    return (
+      <Card className="w-full max-w-2xl mx-auto">
+        <CardHeader>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="w-fit -ml-2 mb-2"
+            onClick={() => {
+              setStep("booking");
+              setCreatedBooking(null);
+              setPaymentReference("");
+            }}
+          >
+            <ChevronLeft className="h-4 w-4 mr-1" />
+            Retour
+          </Button>
+          <CardTitle>Paiement de la réservation</CardTitle>
+          <CardDescription>
+            Soumettez votre référence de paiement pour confirmer
+          </CardDescription>
+        </CardHeader>
+
+        <CardContent className="space-y-5">
+          {/* ── Récap réservation ───────────────────────── */}
+          <div className="bg-muted p-4 rounded-lg space-y-2 text-sm">
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Réservation</span>
+              <span className="font-mono">#{createdBooking.id}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Véhicule</span>
+              <span className="font-medium">
+                {selectedCar?.brand} {selectedCar?.model}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Période</span>
+              <span>
+                {dateDebut && format(dateDebut, "dd/MM/yyyy")} →{" "}
+                {dateFin && format(dateFin, "dd/MM/yyyy")}
+              </span>
+            </div>
+            <div className="flex justify-between pt-2 border-t">
+              <span className="font-medium">Total</span>
+              <span className="text-xl font-bold text-amber-600">
+                {totalPrice.toLocaleString()} Ar
+              </span>
+            </div>
+          </div>
+
+          {/* ── Sélection méthode ───────────────────────── */}
+          <div className="space-y-2">
+            <Label>Mode de paiement</Label>
+            <div className="grid grid-cols-3 gap-3">
+              {PAYMENT_METHODS.map((m) => (
+                <button
+                  key={m.value}
+                  type="button"
+                  onClick={() => {
+                    setPaymentMethod(m.value);
+                    setPaymentReference("");
+                  }}
+                  className={`flex flex-col items-center gap-2 p-4 rounded-lg border-2 transition-all
+                    ${
+                      paymentMethod === m.value
+                        ? "border-amber-500 bg-amber-50 text-amber-700"
+                        : "border-muted hover:border-muted-foreground/40"
+                    }`}
+                >
+                  {m.icon}
+                  <span className="text-xs font-medium text-center">
+                    {m.label}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* ── Instruction contextuelle ─────────────────── */}
+          <Alert>
+            <Info className="h-4 w-4" />
+            <AlertDescription className="text-sm">
+              {selectedMethodConfig.hint}
+            </AlertDescription>
+          </Alert>
+
+          {/* ── Champ référence ─────────────────────────── */}
+          {selectedMethodConfig.needsReference && (
+            <div className="space-y-2">
+              <Label htmlFor="reference">
+                Référence de paiement <span className="text-red-500">*</span>
+              </Label>
+              <Input
+                id="reference"
+                placeholder={selectedMethodConfig.placeholder}
+                value={paymentReference}
+                onChange={(e) => setPaymentReference(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">
+                {paymentMethod === "MOBILE_MONEY"
+                  ? "Référence reçue par SMS après votre virement"
+                  : "Référence figurant sur votre reçu ou relevé bancaire"}
+              </p>
+            </div>
+          )}
+        </CardContent>
+
+        <CardFooter className="flex gap-3">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setStep("booking");
+              setCreatedBooking(null);
+              setPaymentReference("");
+            }}
+            className="flex-1"
+            disabled={loading}
+          >
+            Annuler
+          </Button>
+          <Button
+            onClick={onSubmitPayment}
+            disabled={
+              loading ||
+              (selectedMethodConfig.needsReference && !paymentReference.trim())
+            }
+            className="flex-1 bg-green-600 hover:bg-green-700"
+          >
+            {loading ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                Envoi...
+              </>
+            ) : (
+              "Soumettre le paiement"
+            )}
+          </Button>
+        </CardFooter>
+      </Card>
+    );
+  }
+
+  // ── ÉTAPE 1 : Formulaire réservation ──────────────────────
   return (
     <Card className="w-full max-w-2xl mx-auto">
       <CardHeader>
         <CardTitle>Nouvelle réservation</CardTitle>
         <CardDescription>
-          Réservez votre véhicule en quelques clics
+          Choisissez votre véhicule et vos dates
         </CardDescription>
       </CardHeader>
-      <form onSubmit={handleSubmit(onSubmit)}>
+
+      <form onSubmit={handleSubmit(onCreateBooking)}>
         <CardContent className="space-y-4">
-          {/* Sélection de la voiture */}
+          {/* ── Sélection voiture ───────────────────────── */}
           <div>
-            <Label htmlFor="carId">Véhicule *</Label>
+            <Label>Véhicule *</Label>
             <Select
               value={selectedCarId?.toString() || ""}
               onValueChange={(value) =>
@@ -224,7 +490,8 @@ export function BookingForm({
                       <div className="flex items-center gap-2">
                         <Car className="h-4 w-4" />
                         <span>
-                          {car.brand} {car.model} - {car.pricePerDay}€/jour
+                          {car.brand} {car.model} —{" "}
+                          {car.pricePerDay.toLocaleString()} Ar/jour
                         </span>
                       </div>
                     </SelectItem>
@@ -239,45 +506,37 @@ export function BookingForm({
             )}
           </div>
 
-          {/* Détails de la voiture sélectionnée */}
+          {/* ── Infos voiture sélectionnée ──────────────── */}
           {selectedCar && (
-            <div className="bg-muted p-4 rounded-lg space-y-2">
-              <p className="font-medium">
+            <div className="bg-muted p-4 rounded-lg text-sm">
+              <p className="font-medium text-base">
                 {selectedCar.brand} {selectedCar.model}
               </p>
-              <div className="grid grid-cols-2 gap-2 text-sm">
+              <div className="grid grid-cols-2 gap-2 mt-2 text-muted-foreground">
+                <div>Année : {selectedCar.year}</div>
+                <div>Type : {selectedCar.type || "N/A"}</div>
                 <div>
-                  <span className="text-muted-foreground">Année:</span>{" "}
-                  {selectedCar.year}
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Type:</span>{" "}
-                  {selectedCar.type || "Non spécifié"}
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Transmission:</span>{" "}
+                  Transmission :{" "}
                   {selectedCar.transmission === "Automatic"
                     ? "Automatique"
                     : "Manuelle"}
                 </div>
-                <div>
-                  <span className="text-muted-foreground">Places:</span>{" "}
-                  {selectedCar.seats}
-                </div>
+                <div>Places : {selectedCar.seats}</div>
               </div>
             </div>
           )}
 
-          {/* Dates */}
+          {/* ── Dates ───────────────────────────────────── */}
           <div className="grid grid-cols-2 gap-4">
+            {/* ── Date de début ───────────────────────────────────── */}
             <div>
               <Label>Date de début *</Label>
               <Popover>
                 <PopoverTrigger>
-                  <Button
-                    variant="outline"
+                  <button
+                    type="button"
                     className={cn(
-                      "w-full justify-start text-left font-normal",
+                      "flex items-center justify-start w-full px-3 py-2 rounded-md border border-input bg-background hover:bg-accent hover:text-accent-foreground",
                       !dateDebut && "text-muted-foreground",
                     )}
                   >
@@ -285,7 +544,7 @@ export function BookingForm({
                     {dateDebut
                       ? format(dateDebut, "PPP", { locale: fr })
                       : "Choisir"}
-                  </Button>
+                  </button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0">
                   <Calendar
@@ -303,15 +562,14 @@ export function BookingForm({
                 </p>
               )}
             </div>
-
             <div>
               <Label>Date de fin *</Label>
               <Popover>
                 <PopoverTrigger>
-                  <Button
-                    variant="outline"
+                  <button
+                    type="button"
                     className={cn(
-                      "w-full justify-start text-left font-normal",
+                      "flex items-center justify-start w-full px-3 py-2 rounded-md border border-input bg-background hover:bg-accent hover:text-accent-foreground",
                       !dateFin && "text-muted-foreground",
                     )}
                   >
@@ -319,7 +577,7 @@ export function BookingForm({
                     {dateFin
                       ? format(dateFin, "PPP", { locale: fr })
                       : "Choisir"}
-                  </Button>
+                  </button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0">
                   <Calendar
@@ -338,30 +596,30 @@ export function BookingForm({
               )}
             </div>
           </div>
-
-          {/* Prix total */}
-          {totalPrice !== null && dateDebut && dateFin && (
+          {/* ── Prix estimé ─────────────────────────────── */}
+          {totalPrice > 0 && (
             <div className="bg-amber-50 p-4 rounded-lg">
               <div className="flex justify-between items-center">
-                <span className="font-medium">Total à payer</span>
-                <span className="text-2xl font-bold text-amber-600">
-                  {totalPrice} €
+                <span className="font-medium">Estimation</span>
+                <span className="text-xl font-bold text-amber-600">
+                  {totalPrice.toLocaleString()} $
                 </span>
               </div>
               <p className="text-sm text-muted-foreground mt-1">
-                {selectedCar?.pricePerDay}€/jour × {calculateDays()} jours
+                {selectedCar?.pricePerDay.toLocaleString()} Ar/jour × {days}{" "}
+                jours
               </p>
             </div>
           )}
 
-          {/* Note */}
+          {/* ── Note ────────────────────────────────────── */}
           <div>
             <Label htmlFor="note">Note (optionnelle)</Label>
             <Textarea
               id="note"
               placeholder="Informations complémentaires..."
               {...register("note")}
-              rows={3}
+              rows={2}
             />
           </div>
         </CardContent>
@@ -375,9 +633,16 @@ export function BookingForm({
           <Button
             type="submit"
             disabled={loading || !selectedCarId || !dateDebut || !dateFin}
-            className="bg-amber-500 hover:bg-amber-400 text-slate-900"
+            className="bg-amber-500 hover:bg-amber-600 text-white"
           >
-            {loading ? "Réservation en cours..." : "Confirmer la réservation"}
+            {loading ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                Création...
+              </>
+            ) : (
+              "Continuer vers le paiement"
+            )}
           </Button>
         </CardFooter>
       </form>

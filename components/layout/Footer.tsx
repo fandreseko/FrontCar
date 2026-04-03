@@ -1,3 +1,4 @@
+// components/layout/Footer.tsx
 import Link from "next/link";
 import { Car, Phone, Mail, MapPin } from "lucide-react";
 

@@ -1,3 +1,4 @@
+// app/contact/page.tsx
 "use client";
 
 import { useState } from "react";
@@ -83,7 +84,7 @@ export default function ContactPage() {
                 transition={{ delay: index * 0.1 }}
                 className="flex gap-4 p-5 bg-card border border-border rounded-2xl"
               >
-                <div className="w-11 h-11 rounded-xl bg-amber-50 flex items-center justify-center flex-shrink-0">
+                <div className="w-11 h-11 rounded-xl bg-amber-50 flex items-center justify-center shrink-0">
                   <item.icon className="h-5 w-5 text-amber-600" />
                 </div>
                 <div>
@@ -165,7 +166,7 @@ export default function ContactPage() {
                       setForm({ ...form, message: e.target.value })
                     }
                     placeholder="Comment pouvons-nous vous aider ?"
-                    className="w-full min-h-[100px] rounded-lg border border-input bg-background px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-ring"
+                    className="w-full min-h-25 rounded-lg border border-input bg-background px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-ring"
                   />
                 </div>
 

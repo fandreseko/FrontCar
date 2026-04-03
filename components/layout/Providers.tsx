@@ -1,3 +1,4 @@
+// components/layout/Providers.tsx
 "use client";
 import { AuthProvider } from "@/context/AuthContext";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

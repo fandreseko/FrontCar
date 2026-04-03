@@ -1,3 +1,5 @@
+// components/admin/bookings-table.tsx
+
 "use client";
 import * as React from "react";
 import {
