@@ -532,20 +532,22 @@ export function BookingForm({
             <div>
               <Label>Date de début *</Label>
               <Popover>
-                <PopoverTrigger>
-                  <button
-                    type="button"
-                    className={cn(
-                      "flex items-center justify-start w-full px-3 py-2 rounded-md border border-input bg-background hover:bg-accent hover:text-accent-foreground",
-                      !dateDebut && "text-muted-foreground",
-                    )}
-                  >
-                    <CalendarIcon className="mr-2 h-4 w-4" />
-                    {dateDebut
-                      ? format(dateDebut, "PPP", { locale: fr })
-                      : "Choisir"}
-                  </button>
-                </PopoverTrigger>
+                <PopoverTrigger
+                  render={
+                    <button
+                      type="button"
+                      className={cn(
+                        "flex items-center justify-start w-full px-3 py-2 rounded-md border border-input bg-background hover:bg-accent hover:text-accent-foreground",
+                        !dateDebut && "text-muted-foreground",
+                      )}
+                    >
+                      <CalendarIcon className="mr-2 h-4 w-4" />
+                      {dateDebut
+                        ? format(dateDebut, "PPP", { locale: fr })
+                        : "Choisir"}
+                    </button>
+                  }
+                />
                 <PopoverContent className="w-auto p-0">
                   <Calendar
                     mode="single"
@@ -565,20 +567,22 @@ export function BookingForm({
             <div>
               <Label>Date de fin *</Label>
               <Popover>
-                <PopoverTrigger>
-                  <button
-                    type="button"
-                    className={cn(
-                      "flex items-center justify-start w-full px-3 py-2 rounded-md border border-input bg-background hover:bg-accent hover:text-accent-foreground",
-                      !dateFin && "text-muted-foreground",
-                    )}
-                  >
-                    <CalendarIcon className="mr-2 h-4 w-4" />
-                    {dateFin
-                      ? format(dateFin, "PPP", { locale: fr })
-                      : "Choisir"}
-                  </button>
-                </PopoverTrigger>
+                <PopoverTrigger
+                  render={
+                    <button
+                      type="button"
+                      className={cn(
+                        "flex items-center justify-start w-full px-3 py-2 rounded-md border border-input bg-background hover:bg-accent hover:text-accent-foreground",
+                        !dateFin && "text-muted-foreground",
+                      )}
+                    >
+                      <CalendarIcon className="mr-2 h-4 w-4" />
+                      {dateFin
+                        ? format(dateFin, "PPP", { locale: fr })
+                        : "Choisir"}
+                    </button>
+                  }
+                />
                 <PopoverContent className="w-auto p-0">
                   <Calendar
                     mode="single"

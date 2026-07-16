@@ -1,25 +1,96 @@
-// app/dashboard/page.tsx
+// app/dashboard/bookings/page.tsx
 "use client";
 
-import { useEffect, useState } from "react";
-import { useAuth } from "@/context/AuthContext";
+import { useEffect, useMemo, useState } from "react";
+import {
+  useReactTable,
+  getCoreRowModel,
+  getSortedRowModel,
+  getFilteredRowModel,
+  getPaginationRowModel,
+  flexRender,
+  createColumnHelper,
+  SortingState,
+} from "@tanstack/react-table";
+import { motion } from "framer-motion";
+import {
+  ArrowUpDown,
+  Car,
+  Search,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  CheckCircle2,
+  XCircle,
+  PlayCircle,
+  X,
+} from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
 import { bookingApi } from "@/lib/booking-api";
 import { Booking } from "@/types";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Calendar, Car, Clock, CheckCircle, XCircle } from "lucide-react";
 
-export default function DashboardPage() {
-  const { user } = useAuth();
+const STATUS_CONFIG: Record<
+  string,
+  { label: string; icon: React.ElementType; color: string; bg: string }
+> = {
+  PENDING: {
+    label: "En attente",
+    icon: Clock,
+    color: "text-yellow-600",
+    bg: "bg-yellow-50",
+  },
+  CONFIRMED: {
+    label: "Confirmé",
+    icon: CheckCircle2,
+    color: "text-green-600",
+    bg: "bg-green-50",
+  },
+  ONGOING: {
+    label: "En cours",
+    icon: PlayCircle,
+    color: "text-blue-600",
+    bg: "bg-blue-50",
+  },
+  COMPLETED: {
+    label: "Terminé",
+    icon: CheckCircle2,
+    color: "text-emerald-700",
+    bg: "bg-emerald-50",
+  },
+  CANCELLED: {
+    label: "Annulé",
+    icon: XCircle,
+    color: "text-red-600",
+    bg: "bg-red-50",
+  },
+};
+
+function StatusPill({ status }: { status: string }) {
+  const config = STATUS_CONFIG[status] ?? STATUS_CONFIG.PENDING;
+  const Icon = config.icon;
+  return (
+    <span
+      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${config.bg} ${config.color}`}
+    >
+      <Icon className="h-3 w-3" />
+      {config.label}
+    </span>
+  );
+}
+
+const columnHelper = createColumnHelper<Booking>();
+
+export default function DashboardBookingsPage() {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
-  const [stats, setStats] = useState({
-    total: 0,
-    pending: 0,
-    confirmed: 0,
-    ongoing: 0,
-    completed: 0,
-    cancelled: 0,
-  });
+  const [sorting, setSorting] = useState<SortingState>([
+    { id: "date_debut", desc: true },
+  ]);
+  const [globalFilter, setGlobalFilter] = useState("");
+  const [cancellingId, setCancellingId] = useState<number | null>(null);
 
   useEffect(() => {
     fetchBookings();
@@ -29,186 +100,243 @@ export default function DashboardPage() {
     try {
       const data = await bookingApi.getUserBookings();
       setBookings(data || []);
-      setStats({
-        total: data.length,
-        pending: data.filter((b) => b.status === "PENDING").length,
-        confirmed: data.filter((b) => b.status === "CONFIRMED").length,
-        ongoing: data.filter((b) => b.status === "ONGOING").length,
-        completed: data.filter((b) => b.status === "COMPLETED").length,
-        cancelled: data.filter((b) => b.status === "CANCELLED").length,
-      });
     } catch (error) {
       console.error("Erreur:", error);
+      toast.error("Erreur lors du chargement des réservations");
     } finally {
       setLoading(false);
     }
   };
 
-  const getStatusIcon = (status: string) => {
-    switch (status) {
-      case "PENDING":
-        return <Clock className="h-4 w-4 text-yellow-500" />;
-      case "CONFIRMED":
-        return <CheckCircle className="h-4 w-4 text-green-500" />;
-      case "ONGOING":
-        return <Car className="h-4 w-4 text-blue-500" />;
-      case "COMPLETED":
-        return <CheckCircle className="h-4 w-4 text-green-600" />;
-      case "CANCELLED":
-        return <XCircle className="h-4 w-4 text-red-500" />;
-      default:
-        return <Calendar className="h-4 w-4" />;
+  const handleCancel = async (id: number) => {
+    setCancellingId(id);
+    try {
+      await bookingApi.cancelBooking(id);
+      toast.success("Réservation annulée");
+      setBookings((prev) =>
+        prev.map((b) => (b.id === id ? { ...b, status: "CANCELLED" } : b)),
+      );
+    } catch (error: any) {
+      toast.error(
+        error?.response?.data?.message ||
+          "Impossible d'annuler cette réservation",
+      );
+    } finally {
+      setCancellingId(null);
     }
   };
 
-  const getStatusLabel = (status: string) => {
-    const labels: Record<string, string> = {
-      PENDING: "En attente",
-      CONFIRMED: "Confirmé",
-      ONGOING: "En cours",
-      COMPLETED: "Terminé",
-      CANCELLED: "Annulé",
-    };
-    return labels[status] || status;
-  };
+  const columns = useMemo(
+    () => [
+      columnHelper.accessor((row) => `${row.car?.brand} ${row.car?.model}`, {
+        id: "car",
+        header: "Véhicule",
+        cell: (info) => (
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 bg-slate-100 rounded-lg flex items-center justify-center shrink-0">
+              <Car className="h-4 w-4 text-slate-500" />
+            </div>
+            <span className="font-medium text-slate-900">
+              {info.getValue()}
+            </span>
+          </div>
+        ),
+      }),
+      columnHelper.accessor("date_debut", {
+        header: "Début",
+        cell: (info) => new Date(info.getValue()).toLocaleDateString("fr-FR"),
+        sortingFn: "datetime",
+      }),
+      columnHelper.accessor("date_fin", {
+        header: "Fin",
+        cell: (info) => new Date(info.getValue()).toLocaleDateString("fr-FR"),
+        sortingFn: "datetime",
+      }),
+      columnHelper.accessor("total_price", {
+        header: "Montant",
+        cell: (info) => (
+          <span className="font-semibold text-amber-600">
+            {(info.getValue() || 0).toLocaleString()} €
+          </span>
+        ),
+      }),
+      columnHelper.accessor("status", {
+        header: "Statut",
+        cell: (info) => <StatusPill status={info.getValue()} />,
+      }),
+      columnHelper.display({
+        id: "actions",
+        header: "",
+        cell: (info) => {
+          const booking = info.row.original;
+          const cancellable =
+            booking.status === "PENDING" || booking.status === "CONFIRMED";
+          if (!cancellable) return null;
+          return (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-red-500 hover:text-red-600 hover:bg-red-50"
+              disabled={cancellingId === booking.id}
+              onClick={() => handleCancel(booking.id)}
+            >
+              <X className="h-3.5 w-3.5 mr-1" />
+              Annuler
+            </Button>
+          );
+        },
+      }),
+    ],
+    [cancellingId],
+  );
+
+  const table = useReactTable({
+    data: bookings,
+    columns,
+    state: { sorting, globalFilter },
+    onSortingChange: setSorting,
+    onGlobalFilterChange: setGlobalFilter,
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+    getFilteredRowModel: getFilteredRowModel(),
+    getPaginationRowModel: getPaginationRowModel(),
+    initialState: { pagination: { pageSize: 8 } },
+  });
 
   if (loading) {
     return (
       <div className="p-6">
-        <div className="animate-pulse">
-          <div className="h-8 bg-gray-200 rounded w-64 mb-6"></div>
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-4 mb-8">
-            {[...Array(5)].map((_, i) => (
-              <div key={i} className="h-24 bg-gray-200 rounded"></div>
-            ))}
-          </div>
+        <div className="animate-pulse space-y-4">
+          <div className="h-8 bg-slate-200 rounded w-64" />
+          <div className="h-96 bg-slate-200 rounded-xl" />
         </div>
       </div>
     );
   }
 
   return (
-    <div className="p-6">
-      <h1 className="text-2xl font-bold mb-2">
-        Bienvenue, {user?.full_name || "Client"} 👋
-      </h1>
-      <p className="text-gray-500 mb-6">
-        Voici un récapitulatif de vos réservations
-      </p>
-
-      {/* Statistiques */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-8">
-        <Card>
-          <CardContent className="pt-6">
-            <div className="text-2xl font-bold">{stats.total}</div>
-            <p className="text-sm text-gray-500">Total réservations</p>
-          </CardContent>
-        </Card>
-        <Card className="border-yellow-200">
-          <CardContent className="pt-6">
-            <div className="text-2xl font-bold text-yellow-600">
-              {stats.pending}
-            </div>
-            <p className="text-sm text-gray-500">En attente</p>
-          </CardContent>
-        </Card>
-        <Card className="border-green-200">
-          <CardContent className="pt-6">
-            <div className="text-2xl font-bold text-green-600">
-              {stats.confirmed}
-            </div>
-            <p className="text-sm text-gray-500">Confirmées</p>
-          </CardContent>
-        </Card>
-        <Card className="border-blue-200">
-          <CardContent className="pt-6">
-            <div className="text-2xl font-bold text-blue-600">
-              {stats.ongoing}
-            </div>
-            <p className="text-sm text-gray-500">En cours</p>
-          </CardContent>
-        </Card>
-        <Card className="border-green-300">
-          <CardContent className="pt-6">
-            <div className="text-2xl font-bold text-green-700">
-              {stats.completed}
-            </div>
-            <p className="text-sm text-gray-500">Terminées</p>
-          </CardContent>
-        </Card>
-        <Card className="border-red-200">
-          <CardContent className="pt-6">
-            <div className="text-2xl font-bold text-red-600">
-              {stats.cancelled}
-            </div>
-            <p className="text-sm text-gray-500">Annulées</p>
-          </CardContent>
-        </Card>
+    <div className="p-6 space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900">Mes réservations</h1>
+        <p className="text-slate-500 mt-1">
+          {bookings.length} réservation{bookings.length > 1 ? "s" : ""} au total
+        </p>
       </div>
 
-      {/* Dernières réservations */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Mes dernières réservations</CardTitle>
+      <Card className="border-slate-200/80">
+        <CardHeader className="flex flex-row items-center justify-between gap-4">
+          <CardTitle className="text-base">Historique</CardTitle>
+          <div className="relative w-64">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+            <Input
+              placeholder="Rechercher un véhicule..."
+              value={globalFilter}
+              onChange={(e) => setGlobalFilter(e.target.value)}
+              className="pl-9"
+            />
+          </div>
         </CardHeader>
+
         <CardContent>
           {bookings.length === 0 ? (
-            <p className="text-center text-gray-500 py-8">
-              Vous n'avez pas encore de réservation.
-              <a href="/cars" className="text-amber-500 hover:underline ml-1">
-                Réservez votre première voiture →
-              </a>
+            <p className="text-center text-slate-500 py-12">
+              Aucune réservation pour le moment.
             </p>
           ) : (
-            <div className="space-y-4">
-              {bookings.slice(0, 5).map((booking) => (
-                <div
-                  key={booking.id}
-                  className="flex items-center justify-between p-4 border rounded-lg hover:bg-gray-50"
-                >
-                  <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 bg-gray-100 rounded-lg flex items-center justify-center">
-                      <Car className="h-6 w-6 text-gray-500" />
-                    </div>
-                    <div>
-                      <p className="font-medium">
-                        {booking.car?.brand} {booking.car?.model}
-                      </p>
-                      <p className="text-sm text-gray-500">
-                        {new Date(booking.date_debut).toLocaleDateString(
-                          "fr-FR",
-                        )}{" "}
-                        →{" "}
-                        {new Date(booking.date_fin).toLocaleDateString("fr-FR")}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-4">
-                    <div className="text-right">
-                      <p className="font-bold text-amber-600">
-                        {booking.total_price?.toLocaleString() || 0} €
-                      </p>
-                      <div className="flex items-center gap-1">
-                        {getStatusIcon(booking.status)}
-                        <span className="text-xs text-gray-500">
-                          {getStatusLabel(booking.status)}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              ))}
-              {bookings.length > 5 && (
-                <div className="text-center pt-4">
-                  <a
-                    href="/dashboard/bookings"
-                    className="text-amber-500 hover:underline text-sm"
-                  >
-                    Voir toutes mes réservations →
-                  </a>
-                </div>
+            <>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    {table.getHeaderGroups().map((headerGroup) => (
+                      <tr
+                        key={headerGroup.id}
+                        className="border-b border-slate-200"
+                      >
+                        {headerGroup.headers.map((header) => (
+                          <th
+                            key={header.id}
+                            className="text-left py-3 px-2 text-slate-500 font-medium select-none"
+                          >
+                            {header.isPlaceholder ? null : (
+                              <button
+                                type="button"
+                                className={`flex items-center gap-1 ${
+                                  header.column.getCanSort()
+                                    ? "cursor-pointer hover:text-slate-700"
+                                    : ""
+                                }`}
+                                onClick={header.column.getToggleSortingHandler()}
+                                disabled={!header.column.getCanSort()}
+                              >
+                                {flexRender(
+                                  header.column.columnDef.header,
+                                  header.getContext(),
+                                )}
+                                {header.column.getCanSort() && (
+                                  <ArrowUpDown className="h-3 w-3 opacity-50" />
+                                )}
+                              </button>
+                            )}
+                          </th>
+                        ))}
+                      </tr>
+                    ))}
+                  </thead>
+                  <tbody>
+                    {table.getRowModel().rows.map((row, i) => (
+                      <motion.tr
+                        key={row.id}
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        transition={{ duration: 0.2, delay: i * 0.03 }}
+                        className="border-b border-slate-100 hover:bg-slate-50 transition-colors"
+                      >
+                        {row.getVisibleCells().map((cell) => (
+                          <td key={cell.id} className="py-3 px-2">
+                            {flexRender(
+                              cell.column.columnDef.cell,
+                              cell.getContext(),
+                            )}
+                          </td>
+                        ))}
+                      </motion.tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {table.getRowModel().rows.length === 0 && (
+                <p className="text-center text-slate-500 py-8">
+                  Aucun résultat pour cette recherche.
+                </p>
               )}
-            </div>
+
+              {/* ── Pagination ─────────────────────────────── */}
+              <div className="flex items-center justify-between pt-4 mt-2 border-t border-slate-100">
+                <p className="text-sm text-slate-500">
+                  Page {table.getState().pagination.pageIndex + 1} sur{" "}
+                  {table.getPageCount()}
+                </p>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => table.previousPage()}
+                    disabled={!table.getCanPreviousPage()}
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => table.nextPage()}
+                    disabled={!table.getCanNextPage()}
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            </>
           )}
         </CardContent>
       </Card>
